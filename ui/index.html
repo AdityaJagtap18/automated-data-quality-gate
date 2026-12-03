@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automated Data Quality Gate</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --pass: #10b981;
+      --pass-bg: rgba(16, 185, 129, 0.14);
+      --fail: #ef4444;
+      --fail-bg: rgba(239, 68, 68, 0.14);
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 0.25rem; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.5rem;
+      align-items: center;
+    }
+
+    @media (max-width: 760px) {
+      .controls { grid-template-columns: 1fr; }
+    }
+
+    .sample-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .upload-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    input[type="file"] {
+      color: var(--muted);
+      font-size: 0.88rem;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      padding: 0.45rem 0.75rem;
+      border-radius: 8px;
+      max-width: 260px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #31415a;
+    }
+
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .status-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      border-radius: 12px;
+      margin-bottom: 1.5rem;
+      border: 1px solid var(--border);
+    }
+
+    .status-banner.pass { background: var(--pass-bg); border-color: rgba(16, 185, 129, 0.4); }
+    .status-banner.fail { background: var(--fail-bg); border-color: rgba(239, 68, 68, 0.4); }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge.pass { background: var(--pass-bg); color: var(--pass); border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge.fail { background: var(--fail-bg); color: var(--fail); border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 760px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+    }
+
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem; }
+    .kpi-value.pass { color: var(--pass); }
+    .kpi-value.fail { color: var(--fail); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .card-title { font-size: 1.05rem; font-weight: 600; }
+
+    .tabs { display: flex; gap: 0.5rem; }
+    .tab.active { background: var(--accent); color: #082f49; border-color: var(--accent); }
+
+    .downloads { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .download-link {
+      text-decoration: none;
+      color: var(--accent);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.4rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+    .download-link:hover { border-color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+    code { background: var(--bg); padding: 0.15rem 0.4rem; border-radius: 5px; font-size: 0.83rem; }
+
+    .empty-state {
+      text-align: center;
+      padding: 2.5rem 1rem;
+      color: var(--muted);
+    }
+
+    .error-msg {
+      display: none;
+      background: var(--fail-bg);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      margin-bottom: 1.25rem;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Automated Data Quality Gate</h1>
+        <p class="subtitle">Great Expectations validation pipeline for retail order CSVs</p>
+      </div>
+    </header>
+
+    <div class="controls">
+      <div class="sample-buttons">
+        <button id="btn-clean" onclick="runSample('clean')">Run Clean Sample</button>
+        <button id="btn-corrupted" onclick="runSample('corrupted')">Run Corrupted Sample</button>
+      </div>
+      <div class="upload-box">
+        <input type="file" id="csv-file" accept=".csv,text/csv" />
+        <button class="primary" id="btn-upload" onclick="uploadCsv()">Validate Uploaded CSV</button>
+      </div>
+    </div>
+
+    <div id="error-box" class="error-msg"></div>
+
+    <div id="results-section" style="display: none;">
+      <div id="status-banner" class="status-banner">
+        <div>
+          <span id="overall-badge" class="badge"></span>
+          <strong id="dataset-title" style="margin-left: 0.6rem; font-size: 1.05rem;"></strong>
+          <div id="validated-meta" class="subtitle"></div>
+        </div>
+        <div class="downloads" id="downloads"></div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi-label">Total Rows</div>
+          <div class="kpi-value" id="kpi-total">0</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Valid Rows</div>
+          <div class="kpi-value pass" id="kpi-valid">0</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Rejected Rows</div>
+          <div class="kpi-value fail" id="kpi-rejected">0</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Rules Passed</div>
+          <div class="kpi-value" id="kpi-rules">0/0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Great Expectations Rule Results</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Column</th>
+                <th>Status</th>
+                <th>Unexpected</th>
+                <th>Sample Bad Values</th>
+              </tr>
+            </thead>
+            <tbody id="rules-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Separated Records</div>
+          <div class="tabs">
+            <button class="tab active" id="tab-rejected" onclick="switchTab('rejected')">Rejected Records</button>
+            <button class="tab" id="tab-valid" onclick="switchTab('valid')">Valid Records</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="records-table-wrap"></div>
+      </div>
+    </div>
+
+    <div id="initial-placeholder" class="card empty-state">
+      Choose <strong>Run Clean Sample</strong>, <strong>Run Corrupted Sample</strong>, or upload a CSV file to run the Great Expectations quality gate.
+    </div>
+  </div>
+
+  <script>
+    let currentData = null;
+    let activeTab = "rejected";
+
+    function setLoading(loading) {
+      ["btn-clean", "btn-corrupted", "btn-upload"].forEach((id) => {
+        document.getElementById(id).disabled = loading;
+      });
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("error-box");
+      box.textContent = msg;
+      box.style.display = msg ? "block" : "none";
+    }
+
+    async function runSample(kind) {
+      showError("");
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/validate/sample?kind=${encodeURIComponent(kind)}`, { method: "POST" });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.error || "Validation request failed");
+        renderReport(payload);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function uploadCsv() {
+      const input = document.getElementById("csv-file");
+      if (!input.files || input.files.length === 0) {
+        showError("Please choose a CSV file first.");
+        return;
+      }
+      const file = input.files[0];
+      showError("");
+      setLoading(true);
+      try {
+        const csvText = await file.text();
+        const res = await fetch(`/api/validate/upload?filename=${encodeURIComponent(file.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/csv" },
+          body: csvText,
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.error || "Upload validation failed");
+        renderReport(payload);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return "";
+      return String(val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderReport(data) {
+      currentData = data;
+      const r = data.report;
+
+      document.getElementById("initial-placeholder").style.display = "none";
+      document.getElementById("results-section").style.display = "block";
+
+      const banner = document.getElementById("status-banner");
+      banner.style.display = "flex";
+      banner.className = `status-banner ${r.overall_passed ? "pass" : "fail"}`;
+
+      const badge = document.getElementById("overall-badge");
+      badge.textContent = r.overall_passed ? "PASS" : "FAIL";
+      badge.className = `badge ${r.overall_passed ? "pass" : "fail"}`;
+
+      document.getElementById("dataset-title").textContent = r.dataset_name;
+      document.getElementById("validated-meta").textContent = `Validated at ${r.validated_at_utc}`;
+
+      document.getElementById("kpi-total").textContent = r.total_rows;
+      document.getElementById("kpi-valid").textContent = r.valid_rows;
+      document.getElementById("kpi-rejected").textContent = r.rejected_rows;
+      document.getElementById("kpi-rules").textContent = `${r.rules_passed}/${r.rules_evaluated}`;
+
+      const dl = document.getElementById("downloads");
+      dl.innerHTML = `
+        <a class="download-link" href="/api/download?file=${encodeURIComponent(data.files.valid)}" download>Valid CSV</a>
+        <a class="download-link" href="/api/download?file=${encodeURIComponent(data.files.rejected)}" download>Rejected CSV</a>
+        <a class="download-link" href="/api/download?file=${encodeURIComponent(data.files.report_json)}" download>JSON Report</a>
+      `;
+
+      const tbody = document.getElementById("rules-tbody");
+      tbody.innerHTML = r.rule_results
+        .map((rule) => {
+          const statusBadge = `<span class="badge ${rule.passed ? "pass" : "fail"}">${rule.passed ? "PASS" : "FAIL"}</span>`;
+          const samples = rule.sample_unexpected_values && rule.sample_unexpected_values.length
+            ? `<code>${escapeHtml(JSON.stringify(rule.sample_unexpected_values))}</code>`
+            : "—";
+          return `
+            <tr>
+              <td>${escapeHtml(rule.rule_description)}</td>
+              <td><code>${escapeHtml(rule.column)}</code></td>
+              <td>${statusBadge}</td>
+              <td>${rule.unexpected_count} (${rule.unexpected_percent.toFixed(1)}%)</td>
+              <td>${samples}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      switchTab(r.rejected_rows > 0 ? "rejected" : "valid");
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById("tab-rejected").classList.toggle("active", tab === "rejected");
+      document.getElementById("tab-valid").classList.toggle("active", tab === "valid");
+
+      const rows = tab === "rejected" ? currentData.rejected_records : currentData.valid_records;
+      const wrap = document.getElementById("records-table-wrap");
+
+      if (!rows || rows.length === 0) {
+        wrap.innerHTML = `<div class="empty-state">No ${tab} records in this dataset.</div>`;
+        return;
+      }
+
+      const cols = Object.keys(rows[0]);
+      const head = cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("");
+      const body = rows
+        .map((row) => {
+          const cells = cols
+            .map((c) => {
+              const val = row[c];
+              const isReason = c === "rejection_reasons";
+              return `<td${isReason ? ' style="color:#fca5a5;"' : ""}>${escapeHtml(val === null || val === undefined ? "" : val)}</td>`;
+            })
+            .join("");
+          return `<tr>${cells}</tr>`;
+        })
+        .join("");
+
+      wrap.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+  </script>
+</body>
+</html>

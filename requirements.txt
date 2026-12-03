@@ -1,0 +1,2 @@
+great-expectations==1.25.0
+pandas==3.1.2
